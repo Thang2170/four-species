@@ -1,0 +1,26 @@
+{
+ "count": {
+  "my_warrior_Synth.py": 11,
+  "my_warrior_Human.py": 0,
+  "my_warrior_Tidekin.py": 0,
+  "army/my_warrior_Synth.py": 0,
+  "my_warrior_Xeno.py": 0,
+  "army/ayar.py": 0
+ },
+ "fill": [
+  "kit bots",
+  "kit bots",
+  "kit bots",
+  "kit bots"
+ ],
+ "seed": 1,
+ "border": true,
+ "border_cfg": {
+  "start": 12,
+  "every": 10,
+  "step": 1,
+  "min_w": 8,
+  "min_h": 6,
+  "damage": 5
+ }
+}

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Four Species battle viewer</title>
+<meta name="claude:search" content="A 3D viewer that plays back a classroom strategy battle between four species (Human, Tidekin, Synth, Xeno) on a low-poly island. Viewers watch the replay, orbit the camera, follow one warrior to see what its decide() method returned, change speed and see each species' fog of war. It resembles a small real-time strategy game seen from above.">
+<style>
+/* VOICE: a game HUD for a classroom projector, bold and readable from the back row.
+   IDEA: a strategy-game spectator screen over a living 3D island.
+   PICTURE: the island fills the whole screen; HUD panels float on dark glass at the edges.
+   COLOUR and TYPE: sky and sea set the ground; the four species colours are the only accents. System UI type, heavy weights.
+   LAYOUT: species scores top, kill feed right, minimap bottom left, controls bottom right, unit card when following. */
+:root{--glass:rgba(9,14,26,.66);--line:rgba(255,255,255,.13);--ink:#eef3fb;--dim:#9fb0c8;
+  --human:#ffc94a;--tidekin:#3fd8ff;--synth:#ff6b3d;--xeno:#a8ff3e;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#0d1b2e;color:var(--ink);
+  font:15px/1.4 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+#scene{position:fixed;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#scene.drag{cursor:grabbing}
+.panel{position:fixed;background:var(--glass);border:1px solid var(--line);border-radius:12px;
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 8px 30px rgba(0,0,0,.35)}
+#top{top:12px;left:12px;right:12px;display:flex;gap:12px;align-items:stretch;flex-wrap:wrap;pointer-events:none;position:fixed}
+#title{padding:10px 16px;pointer-events:auto}
+#title h1{margin:0;font-size:22px;font-weight:800;letter-spacing:.01em;line-height:1.1}
+#title p{margin:2px 0 0;color:var(--dim);font-size:13px;max-width:250px}
+#species{display:flex;gap:10px;flex:1;flex-wrap:wrap;justify-content:center}
+.species{position:static;min-width:150px;padding:8px 12px 10px;display:grid;grid-template-columns:34px 1fr;gap:2px 10px;align-items:center;transition:opacity .4s,transform .4s}
+.species svg{grid-row:span 2;width:34px;height:34px}
+.species b{font-size:16px;font-weight:800}
+.species .n{font-size:13px;color:var(--dim)}
+.species .n strong{color:var(--ink);font-size:15px}
+.species .bar{grid-column:1/-1;height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden;margin-top:4px}
+.species .bar i{display:block;height:100%;width:100%;transition:width .4s}
+.species.out{opacity:.35;transform:scale(.96)}
+#clock{padding:10px 16px;text-align:right;pointer-events:auto}
+#clock b{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+#clock span{display:block;color:var(--dim);font-size:13px}
+#feed{right:12px;top:96px;width:290px;padding:8px 12px;max-height:40vh;overflow:hidden}
+#feed h2,#card h2{margin:0 0 4px;font-size:12px;color:var(--dim);font-weight:600}
+#feed div{font-size:14px;padding:3px 0;border-top:1px solid rgba(255,255,255,.06);animation:in .35s ease-out}
+#feed div:first-of-type{border-top:0}
+@keyframes in{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+#mini{left:12px;bottom:12px;padding:8px}
+#mini canvas{display:block;border-radius:6px;cursor:crosshair}
+#ctrl{right:12px;bottom:12px;padding:8px;display:flex;flex-wrap:wrap;gap:6px;max-width:min(560px,calc(100vw - 280px));justify-content:flex-end}
+#ctrl .grp{display:flex;gap:2px;background:rgba(255,255,255,.05);border-radius:8px;padding:2px}
+button{font:600 14px/1 inherit;color:var(--ink);background:transparent;border:0;border-radius:7px;padding:0 12px;height:40px;cursor:pointer}
+button:hover{background:rgba(255,255,255,.1)}
+button:focus-visible{outline:2px solid #fff;outline-offset:1px}
+button.on{background:rgba(255,255,255,.2)}
+button .k{opacity:.6;font-weight:400;margin-left:4px}
+#card{left:12px;bottom:200px;width:250px;padding:10px 14px;display:none}
+#card.show{display:block}
+#card .nm{font-size:20px;font-weight:800}
+#card .rc{color:var(--dim);font-size:13px;margin-bottom:6px}
+#card .hp{height:8px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;margin:4px 0 8px}
+#card .hp i{display:block;height:100%}
+#card dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0;font-size:14px}
+#card dt{color:var(--dim)}#card dd{margin:0;font-variant-numeric:tabular-nums}
+#card code{display:block;margin-top:8px;padding:6px 8px;border-radius:6px;background:rgba(0,0,0,.35);font:13px/1.35 Consolas,"Cascadia Mono",monospace;color:#d8f3ff;overflow-wrap:anywhere}
+#card small{display:block;margin-top:6px;color:var(--dim);font-size:13px}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.lbl{position:absolute;left:0;top:0;transform:translate(-50%,-100%);text-align:center;white-space:nowrap;will-change:transform}
+.lbl b{display:block;font-size:12px;font-weight:700;text-shadow:0 1px 2px #000,0 0 4px #000}
+.lbl i{display:block;width:40px;height:5px;margin:2px auto 0;border-radius:3px;background:rgba(0,0,0,.55);overflow:hidden;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+.lbl s{display:block;height:100%;text-decoration:none}
+.backlink{color:#7fd0ff;font-weight:700;text-decoration:none;padding:6px 10px;align-self:center}
+.lbl em{font-style:normal;font-size:9px;font-weight:700;padding:0 3px;border-radius:3px;background:#9aa3a8;color:#111;text-shadow:none;vertical-align:1px}
+.lbl.me b{font-size:14px}
+.low .lbl b,.lbl.far b{display:none}
+.dmg{position:absolute;left:0;top:0;font-weight:900;font-size:18px;pointer-events:none;text-shadow:0 2px 3px #000,0 0 6px #000;will-change:transform,opacity}
+#win{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;opacity:0;transition:opacity .6s}
+#win.show{opacity:1}
+#win div{text-align:center;padding:26px 48px;background:var(--glass);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(8px)}
+#win h2{margin:0;font-size:clamp(40px,7vw,84px);font-weight:900;line-height:1}
+#win p{margin:10px 0 0;color:var(--dim);font-size:18px}
+#note{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);font-size:13px;color:var(--dim);background:var(--glass);padding:6px 12px;border-radius:8px;border:1px solid var(--line);white-space:nowrap}
+#load{position:fixed;inset:0;display:grid;place-items:center;font-size:18px;color:var(--dim)}
+@media(max-width:900px){#feed{display:none}#note{display:none}#ctrl{max-width:calc(100vw - 24px);left:12px;justify-content:flex-start}#mini{bottom:auto;top:150px}.species{min-width:120px}}
+.recording #feed,.recording #card,.recording #ctrl,.recording #mini{display:none}
+@media(prefers-reduced-motion:reduce){#feed div{animation:none}}
+</style>
+</head>
+<body>
+<div id="load">Loading the battle...</div>
+<canvas id="scene" aria-label="3D battle arena"></canvas>
+<div id="labels"></div>
+<div id="top">
+  <div id="title" class="panel" style="position:static"><h1>Four Species</h1><p>Island arena &middot; battle replay</p></div>
+  <div id="species"></div>
+  <div id="clock" class="panel" style="position:static"><b id="tick">0</b><span>tick</span></div>
+</div>
+<div id="feed" class="panel"><h2>Battle log</h2><div id="feedlist"></div></div>
+<div id="card" class="panel" aria-live="polite"></div>
+<div id="mini" class="panel"><canvas id="minimap" width="224" height="154" aria-label="Minimap"></canvas></div>
+<div id="ctrl" class="panel">
+  <div class="grp"><button id="play">Pause<span class="k">Space</span></button></div>
+  <div class="grp" id="speed"><button data-s="1" class="on">1&times;</button><button data-s="2">2&times;</button><button data-s="4">4&times;</button><button data-s="8">8&times;</button><button data-s="16">16&times;</button></div>
+  <div class="grp" id="cam"><button data-c="auto" class="on">Auto camera</button><button data-c="free">Free</button></div>
+  <div class="grp" id="fog"><button data-f="-1" class="on">All</button><button data-f="0">H</button><button data-f="1">T</button><button data-f="2">S</button><button data-f="3">X</button></div>
+  <div class="grp"><button id="qual">High quality</button><button id="again">Watch again</button><button id="open">Open replay</button><input id="picker" type="file" accept=".json,application/json" hidden></div>
+</div>
+<div id="win"><div><h2 id="wint">Xeno win</h2><p id="winp"></p></div></div>
+<script type="module" src="viewer.js"></script>
+</body>
+</html>
